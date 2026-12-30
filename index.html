@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Imperium Demo</title>
+<meta name="claude:search" content="Passwortgeschützte Demo des Aufbau- und Strategiespiels Imperium. Eingeladene Tester geben das Passwort ein und spielen dann im Browser: Stadt ausbauen, forschen, Armeen bauen und eine Hex-Weltkarte erkunden.">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d2322">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Imperium">
+<link rel="apple-touch-icon" href="symbol.png">
+<link rel="icon" href="symbol.png">
+<style id="schlossstil">
+body{margin:0;background:#0d2322;color:#fff;font:17px/1.45 system-ui,sans-serif}
+#schloss{min-height:100dvh;box-sizing:border-box;display:grid;align-content:center;gap:14px;max-width:420px;margin:auto;padding:24px}
+#schloss h1{font-size:52px;line-height:1;margin:0}#schloss p{margin:0}#schloss form{display:grid;gap:12px}
+#schloss input,#schloss button{font:inherit;min-height:52px;border-radius:8px;border:0;padding:0 14px;box-sizing:border-box;width:100%}
+#schloss input{background:#fff;color:#0d2322}#schloss button{background:#e03616;color:#fff;font-weight:700}#schloss button:disabled{opacity:.6}
+#schloss :focus-visible{outline:3px solid #ffc93c;outline-offset:2px}#stand{min-height:1.5em}#schloss small{font-size:14px;color:#c4d3cf}
+</style>
+</head>
+<body>
+<div id="schloss"><h1>Imperium</h1><p>Diese Demo ist nur für eingeladene Tester.</p>
+<form id="tor"><label for="wort">Passwort</label><input id="wort" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required><button id="auf">Spiel öffnen</button></form>
+<p id="stand" aria-live="polite"></p><small>© Imperium. Bitte nicht kopieren oder weitergeben.</small></div>
+<script type="module">
+// Prüft das Passwort und entschlüsselt das Spiel im Browser. Ohne Passwort sind die Dateien daneben nur Zahlensalat.
+const P = {"salz":"+C3n/i0twr7yXkffqZBdIQ==","runden":600000,"probe":"pgCVz6CBv8rE+XoFVlVsI/x0NfpCX0us4mnl9DHr","spiel":["285295ee6950.bin","e6938d60a3be.bin","cc7baf3ce257.bin"],"musik":["f2fded6f2e00.bin","18fa16dc8d57.bin","e7b66378d16a.bin","447f3278fe43.bin","49603d8db3f1.bin"],"groesse":{"285295ee6950.bin":3945290,"e6938d60a3be.bin":4434207,"cc7baf3ce257.bin":4349035,"f2fded6f2e00.bin":2400549,"18fa16dc8d57.bin":2400549,"e7b66378d16a.bin":2400549,"447f3278fe43.bin":2400549,"49603d8db3f1.bin":2400549}}, KEY = 'imperium.tor', $ = i => document.getElementById(i), sage = t => { $('stand').textContent = t; };
+const b64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0)), glatt = t => t.trim().toLowerCase().replace(/[\s_–—-]+/g, '-');
+const merke = w => { try { w ? localStorage.setItem(KEY, w) : localStorage.removeItem(KEY); } catch { } };
+const auf = (key, b) => crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(0, 12) }, key, b.subarray(12));
+const hole = (name, fort) => holen(name, fort).catch(() => { throw new Error('laden'); });
+async function holen(name, fort) {
+  const r = await fetch(name); if (!r.ok) throw new Error('laden'); const max = P.groesse[name], buf = new Uint8Array(max), le = r.body.getReader(); let n = 0;
+  for (;;) { const { done, value } = await le.read(); if (done) break; if (n + value.length > max) throw new Error('laden'); buf.set(value, n); n += value.length; fort?.(n); } if (n !== max) throw new Error('laden'); return buf;
+}
+const TYP = { webp: 'image/webp', jpg: 'image/jpeg', mp3: 'audio/mpeg', json: 'application/json', js: 'text/javascript' };
+const teile = roh => { const l = new DataView(roh).getUint32(0), kopf = JSON.parse(new TextDecoder().decode(new Uint8Array(roh, 4, l))), o = {}; let p = 4 + l; for (const [n, g] of kopf) { o[n] = new Uint8Array(roh, p, g); p += g; } return o; };
+const url = (n, d) => URL.createObjectURL(new Blob([d], { type: TYP[n.split('.').pop()] }));
+let laeuft = false;
+async function oeffne(wort) {
+  if (laeuft) return; laeuft = true; $('auf').disabled = true; sage('Passwort wird geprüft …');
+  try {
+    if (!globalThis.crypto?.subtle) throw new Error('https');
+    const roh = await crypto.subtle.importKey('raw', new TextEncoder().encode(glatt(wort)), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b64(P.salz), iterations: P.runden }, roh, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    try { await auf(key, b64(P.probe)); } catch { throw new Error('falsch'); }
+    merke(glatt(wort)); const da = {}, ganz = P.spiel.reduce((s, n) => s + P.groesse[n], 0), o = Object.assign({}, ...await Promise.all(P.spiel.map(async n => teile(await auf(key, await hole(n, b => { da[n] = b; sage(`Spiel lädt … ${Math.round(Object.values(da).reduce((a, c) => a + c, 0) / ganz * 100)} %`); })))))), txt = n => new TextDecoder().decode(o[n]), M = globalThis.__medien = {};
+    for (const n in o) if (n.startsWith('media/') && !n.endsWith('.json')) M[n.slice(6)] = url(n, o[n]);
+    globalThis.__endgame = txt('media/endgame.json'); const stil = document.createElement('style'); stil.textContent = txt('style.css'); document.head.append(stil); $('schlossstil').remove();
+    document.documentElement.dataset.demo = '1'; document.body.innerHTML = txt('seite.html'); const js = document.createElement('script'); js.type = 'module'; js.textContent = txt('spiel.js'); document.body.append(js);
+    for (const m of P.musik) try { const t = teile(await auf(key, await hole(m))); for (const n in t) M[n.slice(6)] = url(n, t[n]); } catch { }
+  } catch (e) {
+    laeuft = false; if (!$('schloss')) throw e; $('auf').disabled = false; if (e.message === 'falsch') { merke(''); $('wort').select(); }
+    sage({ falsch: 'Das Passwort stimmt nicht.', laden: 'Das Spiel konnte nicht geladen werden. Prüf deine Verbindung und versuch es noch einmal.', https: 'Bitte öffne die Adresse mit https:// am Anfang.' }[e.message] || 'Das hat nicht geklappt. Lade die Seite neu und versuch es noch einmal.');
+  }
+}
+$('tor').addEventListener('submit', e => { e.preventDefault(); oeffne($('wort').value); });
+let alt = ''; try { alt = localStorage.getItem(KEY) || ''; } catch { } if (alt) { $('wort').value = alt; oeffne(alt); }
+</script>
+</body>
+</html>
